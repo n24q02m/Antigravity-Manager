@@ -879,6 +879,68 @@ fn build_model_json(model_def: &ModelDef) -> Value {
     Value::Object(model_obj)
 }
 
+fn generate_fallback_model_json(model_id: &str) -> Value {
+    let is_gemini = model_id.contains("gemini");
+    let is_claude = model_id.contains("claude");
+    let is_thinking = model_id.contains("thinking");
+    let is_pro = model_id.contains("pro") && !model_id.contains("image");
+    
+    let name = model_id
+        .split('-')
+        .map(|s| {
+            let mut c = s.chars();
+            match c.next() {
+                None => String::new(),
+                Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+
+    let mut model_obj = serde_json::Map::new();
+    model_obj.insert("name".to_string(), Value::String(name));
+    
+    let context_limit = if is_gemini { 1_048_576 } else { 200_000 };
+    let output_limit = if is_gemini && is_pro { 65_535 } else { 64_000 };
+    
+    model_obj.insert("limit".to_string(), serde_json::json!({
+        "context": context_limit,
+        "output": output_limit,
+    }));
+    
+    let output_mods = if model_id.contains("image") || (is_gemini && is_pro) {
+        vec!["text", "image"]
+    } else {
+        vec!["text"]
+    };
+
+    model_obj.insert("modalities".to_string(), serde_json::json!({
+        "input": vec!["text", "image", "pdf"],
+        "output": output_mods,
+    }));
+    
+    if is_thinking || (is_gemini && !model_id.contains("image")) {
+        model_obj.insert("reasoning".to_string(), Value::Bool(true));
+    }
+    
+    // Auto-detect variant
+    let variant_type = if is_gemini && is_pro {
+        Some(VariantType::Gemini3Pro)
+    } else if is_gemini && model_id.contains("flash") {
+        Some(VariantType::Gemini3Flash)
+    } else if is_claude && is_thinking {
+        Some(VariantType::ClaudeThinking)
+    } else {
+        None
+    };
+
+    if let Some(variants) = build_variants_object(variant_type) {
+        model_obj.insert("variants".to_string(), variants);
+    }
+    
+    Value::Object(model_obj)
+}
+
 /// Merge catalog models into provider.models without deleting user models
 fn merge_catalog_models(provider: &mut Value, model_ids: Option<&[&str]>) {
     if provider.get("models").is_none() {
@@ -889,36 +951,52 @@ fn merge_catalog_models(provider: &mut Value, model_ids: Option<&[&str]>) {
     let catalog_map: HashMap<&str, &ModelDef> = catalog.iter().map(|m| (m.id, m)).collect();
     
     if let Some(models) = provider.get_mut("models").and_then(|m| m.as_object_mut()) {
-        let ids_to_sync: Vec<&str> = match model_ids {
-            Some(ids) => ids.to_vec(),
-            None => catalog_map.keys().copied().collect(),
+        let mut ids_to_sync: Vec<String> = match model_ids {
+            Some(ids) => ids.iter().map(|s| s.to_string()).collect(),
+            None => catalog_map.keys().map(|s| s.to_string()).collect(),
         };
-        
-        for model_id in ids_to_sync {
-            if let Some(model_def) = catalog_map.get(model_id) {
-                let catalog_model = build_model_json(model_def);
-                
-                if let Some(existing) = models.get(model_id) {
-                    // Merge: keep user-defined fields, update catalog fields
-                    if let Some(existing_obj) = existing.as_object() {
-                        let mut merged = existing_obj.clone();
-                        
-                        // Update/insert catalog fields
-                        if let Some(catalog_obj) = catalog_model.as_object() {
-                            for (key, value) in catalog_obj.iter() {
-                                merged.insert(key.clone(), value.clone());
+
+        if model_ids.is_none() {
+            if let Ok(accounts) = crate::modules::account::list_accounts() {
+                for acc in accounts {
+                    if let Some(quota) = acc.quota {
+                        for m in quota.models {
+                            if !ids_to_sync.contains(&m.name) {
+                                ids_to_sync.push(m.name.clone());
                             }
                         }
-                        
-                        models.insert(model_id.to_string(), Value::Object(merged));
-                    } else {
-                        // Existing is not an object, replace with catalog
-                        models.insert(model_id.to_string(), catalog_model);
                     }
-                } else {
-                    // Model doesn't exist, insert full catalog entry
-                    models.insert(model_id.to_string(), catalog_model);
                 }
+            }
+        }
+        
+        for model_id in ids_to_sync {
+            let catalog_model = if let Some(model_def) = catalog_map.get(model_id.as_str()) {
+                build_model_json(model_def)
+            } else {
+                generate_fallback_model_json(&model_id)
+            };
+
+            if let Some(existing) = models.get(&model_id) {
+                // Merge: keep user-defined fields, update catalog fields
+                if let Some(existing_obj) = existing.as_object() {
+                    let mut merged = existing_obj.clone();
+                    
+                    // Update/insert catalog fields
+                    if let Some(catalog_obj) = catalog_model.as_object() {
+                        for (key, value) in catalog_obj.iter() {
+                            merged.insert(key.clone(), value.clone());
+                        }
+                    }
+                    
+                    models.insert(model_id.clone(), Value::Object(merged));
+                } else {
+                    // Existing is not an object, replace with catalog
+                    models.insert(model_id.clone(), catalog_model);
+                }
+            } else {
+                // Model doesn't exist, insert full catalog entry
+                models.insert(model_id.clone(), catalog_model);
             }
         }
     }
@@ -1611,6 +1689,9 @@ const ANTIGRAVITY_MODEL_IDS: &[&str] = &[
     "claude-sonnet-4-5",
     "claude-sonnet-4-5-thinking",
     "claude-opus-4-5-thinking",
+    "claude-opus-4-6-thinking",
+    "gemini-3.1-pro-high",
+    "gemini-3.1-pro-low",
     "gemini-3-pro-high",
     "gemini-3-pro-low",
     "gemini-3-flash",

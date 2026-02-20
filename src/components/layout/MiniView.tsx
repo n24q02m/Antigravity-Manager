@@ -134,19 +134,17 @@ export default function MiniView() {
     };
 
 
-    // Extract specific models to match AccountRow.tsx
+    // Extract specific models dynamically
     const geminiProModel = currentAccount?.quota?.models
-        .filter(m => m.name.toLowerCase() === 'gemini-3-pro-high' || m.name.toLowerCase() === 'gemini-3-pro-low')
+        .filter(m => m.name.toLowerCase().includes('gemini') && m.name.toLowerCase().includes('pro') && !m.name.toLowerCase().includes('image'))
         .sort((a, b) => (a.percentage || 0) - (b.percentage || 0))[0];
 
-    const geminiFlashModel = currentAccount?.quota?.models.find(m => m.name.toLowerCase() === 'gemini-3-flash');
+    const geminiFlashModel = currentAccount?.quota?.models
+        .filter(m => m.name.toLowerCase().includes('gemini') && m.name.toLowerCase().includes('flash'))
+        .sort((a, b) => (a.percentage || 0) - (b.percentage || 0))[0];
 
-    const claudeGroupNames = [
-        'claude-opus-4-6-thinking',
-        'claude'
-    ];
     const claudeModel = currentAccount?.quota?.models
-        .filter(m => claudeGroupNames.includes(m.name.toLowerCase()))
+        .filter(m => m.name.toLowerCase().includes('claude'))
         .sort((a, b) => (a.percentage || 0) - (b.percentage || 0))[0];
 
     // Helper to render a model row

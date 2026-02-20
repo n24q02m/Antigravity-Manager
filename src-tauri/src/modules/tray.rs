@@ -202,9 +202,9 @@ pub fn update_tray_menus(app: &tauri::AppHandle) {
                          // Use strict matching, consistent with frontend
                          for m in q.models {
                              let name = m.name.to_lowercase();
-                             if name == "gemini-3-pro-high" { gemini_high = m.percentage; }
-                             if name == "gemini-3-pro-image" { gemini_image = m.percentage; }
-                             if name == "claude-sonnet-4-5" { claude = m.percentage; }
+                             if name.contains("gemini") && name.contains("pro") && !name.contains("image") { gemini_high = gemini_high.max(m.percentage); }
+                             if name.contains("gemini") && name.contains("image") { gemini_image = gemini_image.max(m.percentage); }
+                             if name.contains("claude") { claude = claude.max(m.percentage); }
                          }
                          
                          menu_lines.push(format!("Gemini High: {}%", gemini_high));

@@ -34,22 +34,30 @@ function Dashboard() {
 
     // 计算统计数据
     const stats = useMemo(() => {
+        const getModelMaxPercentage = (account: any, filterFn: (name: string) => boolean) => {
+            if (!account.quota?.models) return 0;
+            const percentages = account.quota.models
+                .filter((m: any) => filterFn(m.name.toLowerCase()))
+                .map((m: any) => m.percentage);
+            return percentages.length > 0 ? Math.max(...percentages) : 0;
+        };
+
         const geminiQuotas = accounts
-            .map(a => a.quota?.models.find(m => m.name.toLowerCase() === 'gemini-3-pro-high')?.percentage || 0)
+            .map(a => getModelMaxPercentage(a, n => n.includes('gemini') && !n.includes('image')))
             .filter(q => q > 0);
 
         const geminiImageQuotas = accounts
-            .map(a => a.quota?.models.find(m => m.name.toLowerCase() === 'gemini-3-pro-image')?.percentage || 0)
+            .map(a => getModelMaxPercentage(a, n => n.includes('gemini') && n.includes('image')))
             .filter(q => q > 0);
 
         const claudeQuotas = accounts
-            .map(a => a.quota?.models.find(m => m.name.toLowerCase() === 'claude-sonnet-4-5')?.percentage || 0)
+            .map(a => getModelMaxPercentage(a, n => n.includes('claude')))
             .filter(q => q > 0);
 
         const lowQuotaCount = accounts.filter(a => {
             if (a.quota?.is_forbidden) return false;
-            const gemini = a.quota?.models.find(m => m.name.toLowerCase() === 'gemini-3-pro-high')?.percentage || 0;
-            const claude = a.quota?.models.find(m => m.name.toLowerCase() === 'claude-sonnet-4-5')?.percentage || 0;
+            const gemini = getModelMaxPercentage(a, n => n.includes('gemini') && !n.includes('image'));
+            const claude = getModelMaxPercentage(a, n => n.includes('claude'));
             return gemini < 20 || claude < 20;
         }).length;
 

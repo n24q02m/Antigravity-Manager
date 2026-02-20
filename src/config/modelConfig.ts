@@ -184,16 +184,70 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     },
 };
 
+import { useAccountStore } from '../stores/useAccountStore';
+
 /**
  * 获取所有模型 ID 列表
  */
-export const getAllModelIds = (): string[] => Object.keys(MODEL_CONFIG);
+export const getAllModelIds = (): string[] => {
+    const staticIds = Object.keys(MODEL_CONFIG);
+    try {
+        const accounts = useAccountStore.getState().accounts || [];
+        const dynamicIds = new Set(staticIds);
+        accounts.forEach(acc => {
+            acc.quota?.models?.forEach(m => dynamicIds.add(m.name.toLowerCase()));
+        });
+        return Array.from(dynamicIds);
+    } catch (e) {
+        return staticIds;
+    }
+};
 
 /**
  * 根据模型 ID 获取配置
  */
-export const getModelConfig = (modelId: string): ModelConfig | undefined => {
-    return MODEL_CONFIG[modelId.toLowerCase()];
+export const getModelConfig = (modelId: string): ModelConfig => {
+    const id = modelId.toLowerCase();
+    if (MODEL_CONFIG[id]) {
+        return MODEL_CONFIG[id];
+    }
+
+    // Auto-generate for unknown models
+    const isGemini = id.includes('gemini');
+    const isClaude = id.includes('claude');
+    
+    let group = 'Other';
+    if (isGemini) {
+        if (id.includes('gemini-3')) group = 'Gemini 3';
+        else if (id.includes('gemini-2.5')) group = 'Gemini 2.5';
+        else group = 'Gemini';
+    } else if (isClaude) {
+        group = 'Claude';
+    }
+
+    let protectedKey = id;
+    if (isGemini && id.includes('flash')) protectedKey = 'gemini-flash';
+    else if (isGemini && id.includes('pro') && !id.includes('image')) protectedKey = 'gemini-pro';
+    else if (isClaude) protectedKey = 'claude';
+
+    const words = id.split('-');
+    const label = words.map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+    
+    let shortLabel = label;
+    if (isGemini) {
+        shortLabel = label.replace('Gemini ', 'G').replace(' Pro', ' Pro').replace(' Flash', ' Flash');
+    }
+
+    return {
+        label,
+        shortLabel,
+        protectedKey,
+        Icon: isClaude ? Claude.Color : Gemini.Color,
+        i18nKey: label, // fallback to raw string, translation will fallback to label
+        i18nDescKey: label,
+        group,
+        tags: words
+    };
 };
 
 /**

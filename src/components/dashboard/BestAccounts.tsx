@@ -15,8 +15,16 @@ function BestAccounts({ accounts, currentAccountId, onSwitch }: BestAccountsProp
     const geminiSorted = accounts
         .filter(a => a.id !== currentAccountId)
         .map(a => {
-            const proQuota = a.quota?.models.find(m => m.name.toLowerCase() === 'gemini-3-pro-high')?.percentage || 0;
-            const flashQuota = a.quota?.models.find(m => m.name.toLowerCase() === 'gemini-3-flash')?.percentage || 0;
+            const getModelMaxPercentage = (filterFn: (name: string) => boolean) => {
+                if (!a.quota?.models) return 0;
+                const percentages = a.quota.models
+                    .filter((m: any) => filterFn(m.name.toLowerCase()))
+                    .map((m: any) => m.percentage);
+                return percentages.length > 0 ? Math.max(...percentages) : 0;
+            };
+
+            const proQuota = getModelMaxPercentage(n => n.includes('gemini') && n.includes('pro') && !n.includes('image'));
+            const flashQuota = getModelMaxPercentage(n => n.includes('gemini') && n.includes('flash'));
             // 综合评分：Pro 权重更高 (70%)，Flash 权重 30%
             return {
                 ...a,

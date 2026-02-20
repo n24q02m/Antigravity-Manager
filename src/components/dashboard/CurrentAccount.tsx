@@ -26,20 +26,20 @@ function CurrentAccount({ account, onSwitch }: CurrentAccountProps) {
     }
 
     const geminiProModel = account.quota?.models
-        .filter(m => m.name.toLowerCase() === 'gemini-3-pro-high' || m.name.toLowerCase() === 'gemini-3-pro-low')
-        .sort((a, b) => (a.percentage || 0) - (b.percentage || 0))[0];
+        .filter(m => m.name.toLowerCase().includes('gemini') && m.name.toLowerCase().includes('pro') && !m.name.toLowerCase().includes('image'))
+        .sort((a, b) => (b.percentage || 0) - (a.percentage || 0))[0];
 
-    const geminiFlashModel = account.quota?.models.find(m => m.name.toLowerCase() === 'gemini-3-flash');
+    const geminiFlashModel = account.quota?.models
+        .filter(m => m.name.toLowerCase().includes('gemini') && m.name.toLowerCase().includes('flash'))
+        .sort((a, b) => (b.percentage || 0) - (a.percentage || 0))[0];
 
-    const geminiImageModel = account.quota?.models.find(m => m.name.toLowerCase() === 'gemini-3-pro-image');
+    const geminiImageModel = account.quota?.models
+        .filter(m => m.name.toLowerCase().includes('gemini') && m.name.toLowerCase().includes('image'))
+        .sort((a, b) => (b.percentage || 0) - (a.percentage || 0))[0];
 
-    const claudeGroupNames = [
-        'claude-opus-4-6-thinking',
-        'claude'
-    ];
     const claudeModel = account.quota?.models
-        .filter(m => claudeGroupNames.includes(m.name.toLowerCase()))
-        .sort((a, b) => (a.percentage || 0) - (b.percentage || 0))[0];
+        .filter(m => m.name.toLowerCase().includes('claude'))
+        .sort((a, b) => (b.percentage || 0) - (a.percentage || 0))[0];
 
     return (
         <div className="bg-white dark:bg-base-100 rounded-xl p-4 shadow-sm border border-gray-100 dark:border-base-200 h-full flex flex-col">
